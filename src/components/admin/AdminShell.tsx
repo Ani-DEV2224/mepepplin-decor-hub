@@ -303,9 +303,8 @@ export default function AdminShell({
               className="atelier-admin-avatar"
               title="Administrator settings"
               aria-label="Open administrator settings"
-              style={{ textDecoration: "none" }}
-            >
-              M
+              style={{ textDecoration: "none", overflow: "hidden", padding: 0 }}>
+              <img src="/images/about/about-ceo-mercy-pepple.png" alt="Mercy Pepple, CEO" style={{width:"100%",height:"100%",objectFit:"cover",objectPosition:"center 25%",borderRadius:"50%",display:"block"}} />
             </Link>
           </div>
         </header>
