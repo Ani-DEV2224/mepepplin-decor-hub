@@ -1,5 +1,6 @@
 
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { dispatchEnquiryPush } from "@/lib/admin/push";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -134,6 +135,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  after(dispatchEnquiryPush);
   return NextResponse.json(
     { message: "Your enquiry has been received." },
     { status: 201 }
