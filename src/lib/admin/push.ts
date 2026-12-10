@@ -16,8 +16,8 @@ export function validPushEndpoint(value: string): boolean {
 function config() {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || "mailto:mepepplindecorhub@gmail.com";
-  if (!publicKey || !privateKey) return null;
+  const subject = process.env.VAPID_SUBJECT;
+  if (!publicKey || !privateKey || !subject || !/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s]+)$/.test(subject)) return null;
   const point = Buffer.from(publicKey, "base64url");
   const scalar = Buffer.from(privateKey, "base64url");
   if (point.length !== 65 || point[0] !== 4 || scalar.length !== 32) return null;
