@@ -192,18 +192,6 @@ export default function AdminNotifications() {
           playSound();
         }
 
-        if (
-          newItems.length &&
-          "Notification" in window &&
-          Notification.permission === "granted"
-        ) {
-          new Notification("Meppeplin Decor Hub", {
-            body:
-              newItems.length === 1
-                ? "A new customer enquiry has arrived."
-                : `${newItems.length} new customer enquiries have arrived.`,
-          });
-        }
       }
     } catch {
       setError("Notifications are temporarily unavailable.");
@@ -280,20 +268,58 @@ export default function AdminNotifications() {
     };
   }, []);
 
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState("");
+
   async function enableAlerts() {
-    if (!("Notification" in window)) {
-      setError("This browser does not support desktop notifications.");
+    setError("");
+    setPushStatus("");
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setError("Background alerts are not supported here. On iOS, install the website to your Home Screen first.");
       return;
     }
+    setPushBusy(true);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Notification permission was not granted.");
+      const response = await fetch("/api/admin/push", {cache:"no-store"});
+      if (!response.ok) throw new Error("Background alerts are not configured yet.");
+      const {publicKey} = await response.json() as {publicKey:string};
+      const registration = await navigator.serviceWorker.register("/admin-push-sw.js");
+      await navigator.serviceWorker.ready;
+      const bytes = Uint8Array.from(atob(publicKey.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(publicKey.length/4)*4,"=")), c => c.charCodeAt(0));
+      let subscription = await registration.pushManager.getSubscription();
+      const oldKey = subscription?.options.applicationServerKey;
+      if (subscription && (!oldKey || new Uint8Array(oldKey).toString() !== bytes.toString())) {
+        await subscription.unsubscribe();
+        subscription = null;
+      }
+      subscription ??= await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+      const saved = await fetch("/api/admin/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(subscription)});
+      if (!saved.ok) throw new Error("Could not register this device.");
+      setPushStatus("Background alerts enabled on this device, including after logout. Disable them before sharing this device.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not enable alerts.");
+    } finally { setPushBusy(false); }
+  }
 
-    const permission =
-      await Notification.requestPermission();
-
-    if (permission !== "granted") {
-      setError(
-        "Browser notifications were not enabled. You can still use the inbox."
-      );
-    }
+  async function disableAlerts() {
+    setError("");
+    setPushStatus("");
+    setPushBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) {
+        const endpoint = subscription.endpoint;
+        await subscription.unsubscribe();
+        const response = await fetch("/api/admin/push",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint})});
+        if (!response.ok) throw new Error("Device unsubscribed locally, but server cleanup failed.");
+      }
+      setPushStatus("Background alerts disabled on this device.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not disable alerts.");
+    } finally { setPushBusy(false); }
   }
 
   return (
@@ -365,13 +391,16 @@ export default function AdminNotifications() {
 
             <button
               type="button"
+              disabled={pushBusy}
               onClick={() => void enableAlerts()}
             >
               <Bell size={15} />
-              Enable desktop alerts
+              Enable background alerts
             </button>
+            <button type="button" disabled={pushBusy} onClick={() => void disableAlerts()}>Disable background alerts</button>
           </div>
 
+          {pushStatus && <p role="status">{pushStatus}</p>}
           {error && (
             <p className="atelier-notification-error" role="alert">
               {error}
